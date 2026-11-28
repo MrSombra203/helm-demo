@@ -86,6 +86,7 @@ Helm renderiza el Deployment, Service, ConfigMap y, opcionalmente, Ingress a par
 │   ├── Chart.yaml
 │   ├── values.yaml
 │   └── templates/            # Deployment, Service, ConfigMap, Ingress y helpers
+├── k8s/elasticsearch/        # Ejercicios de Deployment y ReplicaSet
 ├── Dockerfile                # Compilación multietapa
 ├── .dockerignore
 └── README.md
@@ -153,6 +154,60 @@ minikube image ls | Select-String helm-demo
 ```
 
 El chart usa `imagePullPolicy: IfNotPresent`, por lo que Kubernetes puede ejecutar la imagen cargada localmente.
+
+## Ejercicio Elasticsearch: Deployment y ReplicaSet
+
+Este ejercicio usa Elasticsearch como ejemplo de búsqueda de texto completo, analítica y exploración de logs. Un Deployment declara el estado deseado y crea/gestiona un ReplicaSet; el ReplicaSet mantiene el número de pods indicado. El Service del Deployment solo selecciona sus propios pods, no los del ReplicaSet independiente.
+
+El Deployment deja una réplica porque `discovery.type=single-node` inicia un nodo independiente: aumentar las réplicas no convierte esos pods en un clúster ni comparte sus datos. Es una demostración efímera, sin almacenamiento persistente y con seguridad desactivada; no usar así en producción. Para un clúster Elasticsearch real, configurar descubrimiento, seguridad y almacenamiento persistente, normalmente con StatefulSet.
+
+Crea un namespace y aplica el Deployment y su Service:
+
+```powershell
+kubectl create namespace elasticsearch-demo
+kubectl apply -n elasticsearch-demo -f .\k8s\elasticsearch\deployment.yaml
+kubectl rollout status deployment/elasticsearch -n elasticsearch-demo --timeout=600s
+kubectl get deployments,replicasets,pods,services -n elasticsearch-demo
+```
+
+La salida debe mostrar un Deployment listo (`1/1`), un ReplicaSet creado por el Deployment y un pod `Running`/`Ready`. Comprueba la API a través del Service:
+
+```powershell
+kubectl port-forward service/elasticsearch -n elasticsearch-demo 9200:9200
+```
+
+Si el puerto local `9200` está ocupado, usa `9201:9200` y consulta `http://localhost:9201/`.
+
+En otra terminal:
+
+```powershell
+curl.exe http://localhost:9200/
+curl.exe "http://localhost:9200/_cluster/health?pretty"
+```
+
+Para observar la reconciliación, elimina el pod del Deployment y comprueba que el ReplicaSet lo repone:
+
+```powershell
+kubectl delete pod -n elasticsearch-demo -l app=elasticsearch,component=deployment
+kubectl get pods -n elasticsearch-demo -w
+```
+
+Pulsa Ctrl+C al ver el nuevo pod listo. El Deployment sirve para gestionar despliegues, actualizaciones graduales y rollback de aplicaciones; sus ReplicaSets conservan el número deseado de pods. El manifiesto de Deployment también define una política `RollingUpdate`.
+
+Para contrastarlo, elimina el ejercicio anterior y aplica el ReplicaSet independiente:
+
+```powershell
+kubectl delete -f .\k8s\elasticsearch\deployment.yaml -n elasticsearch-demo
+kubectl apply -f .\k8s\elasticsearch\replicaset-puro.yaml -n elasticsearch-demo
+kubectl scale replicaset elasticsearch-rs-demo -n elasticsearch-demo --replicas=3
+kubectl get replicaset,pods -n elasticsearch-demo
+```
+
+Este ReplicaSet mantiene tres pods, pero no ofrece actualizaciones graduales ni rollback por sí solo; en aplicaciones se recomienda gestionar ReplicaSets mediante Deployments. Los pods de este ejercicio son también nodos Elasticsearch independientes, no una base de datos replicada. Limpia al terminar:
+
+```powershell
+kubectl delete namespace elasticsearch-demo
+```
 
 ## Instalar con Helm (versión 1.0.0)
 

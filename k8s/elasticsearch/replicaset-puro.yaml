@@ -1,0 +1,43 @@
+# =====================================================================
+# REPLICASET "PURO" (sin Deployment) - solo didactico
+# Kubernetes recomienda usar Deployment (que internamente gestiona
+# ReplicaSets). Un ReplicaSet aislado NO soporta RollingUpdate ni rollback.
+# =====================================================================
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: elasticsearch-rs-demo
+  labels:
+    app: elasticsearch
+    demo: replicaset-puro
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: elasticsearch
+      demo: replicaset-puro
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+        demo: replicaset-puro
+    spec:
+      containers:
+        - name: elasticsearch-node
+          image: docker.io/library/elasticsearch:8.16.1
+          env:
+            - name: discovery.type
+              value: single-node
+            - name: xpack.security.enabled
+              value: "false"
+            - name: ES_JAVA_OPTS
+              value: "-Xms256m -Xmx256m"
+          ports:
+            - containerPort: 9200
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
