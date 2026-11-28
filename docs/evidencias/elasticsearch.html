@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Elasticsearch cluster health</title>
+  <style>
+    body { background:#111827; color:#e5e7eb; font:18px Consolas, monospace; margin:0; padding:28px; }
+    h1 { color:#93c5fd; font-family:Segoe UI,Arial,sans-serif; font-size:26px; }
+    pre { background:#020617; border:1px solid #334155; border-radius:8px; padding:18px; }
+    .green { color:#86efac; font-weight:bold; }
+  </style>
+</head>
+<body>
+  <h1>GET /_cluster/health?pretty</h1>
+  <pre>{
+  "cluster_name" : "docker-cluster",
+  "status" : "<span class="green">green</span>",
+  "timed_out" : false,
+  "number_of_nodes" : 1,
+  "number_of_data_nodes" : 1,
+  "active_primary_shards" : 0,
+  "active_shards" : 0,
+  "active_shards_percent_as_number" : 100.0
+}</pre>
+</body>
+</html>
