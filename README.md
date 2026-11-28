@@ -323,6 +323,97 @@ Para validar el chart con Ingress habilitado sin instalarlo:
 helm template helm-demo .\helm\helm-demo --set ingress.enabled=true
 ```
 
+## Argo CD y GitOps
+
+Los manifiestos independientes de GitOps se encuentran en `k8s/gitops/`:
+
+- `deployment.yml`: Deployment con dos replicas, recursos de CPU/memoria y sondas.
+- `service.yml`: Service `NodePort` en el puerto `30080`.
+- `hpa.yml`: escalado entre dos y cinco replicas con objetivo de CPU del 50%.
+- `namespace.yml`: namespace `gitops-demo`.
+- `argocd-application.yml`: Application de Argo CD con sincronización automática.
+
+Construye y carga la imagen usada por el Deployment:
+
+```powershell
+docker build -t helm-demo:1.0.0 .
+minikube image load helm-demo:1.0.0
+```
+
+Habilita Metrics Server y espera a que esté disponible:
+
+```powershell
+minikube addons enable metrics-server
+kubectl wait -n kube-system deployment/metrics-server `
+  --for=condition=Available --timeout=180s
+kubectl top nodes
+```
+
+Instala Argo CD en el clúster:
+
+```powershell
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl wait -n argocd deployment/argocd-server `
+  --for=condition=Available --timeout=300s
+```
+
+Valida y aplica los recursos base antes de registrar la aplicación:
+
+```powershell
+kubectl apply -f .\k8s\gitops\namespace.yml
+kubectl apply --dry-run=server -f .\k8s\gitops\deployment.yml
+kubectl apply --dry-run=server -f .\k8s\gitops\service.yml
+kubectl apply --dry-run=server -f .\k8s\gitops\hpa.yml
+kubectl apply -f .\k8s\gitops\argocd-application.yml
+```
+
+El manifiesto `argocd-application.yml` apunta al repositorio público `https://github.com/MrSombra203/helm-demo.git`, usa la rama `main`, observa `k8s/gitops/` y habilita `automated`, `prune` y `selfHeal`.
+
+Comprueba la aplicación y los recursos:
+
+```powershell
+kubectl get applications -n argocd
+kubectl get deployments,pods,services,hpa -n gitops-demo
+kubectl describe hpa helm-demo -n gitops-demo
+kubectl get hpa helm-demo -n gitops-demo --watch
+```
+
+Expón la aplicación por NodePort:
+
+```powershell
+$ip = minikube ip
+curl.exe "http://$ip:30080/"
+curl.exe "http://$ip:30080/health"
+```
+
+Para probar el aumento de replicas puedes generar carga contra el Service. Observa el HPA en una terminal y el flujo de solicitudes en otra:
+
+```powershell
+# Terminal 1
+kubectl get hpa helm-demo -n gitops-demo --watch
+
+# Terminal 2
+$ip = minikube ip
+while ($true) { curl.exe -s "http://$ip:30080/health" | Out-Null }
+```
+
+El HPA debe mantener inicialmente dos replicas y puede aumentarlas hasta cinco cuando el uso medio de CPU supera el objetivo del 50%. Al reducir la carga, el número descenderá hasta el mínimo después de estabilizarse.
+
+Obtén la contraseña inicial de Argo CD y abre su interfaz:
+
+```powershell
+$password = kubectl -n argocd get secret argocd-initial-admin-secret `
+  -o jsonpath="{.data.password}" |
+  ForEach-Object { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($_)) }
+$password
+kubectl port-forward service/argocd-server -n argocd 8081:443
+```
+
+Abre `https://localhost:8081` y entra como `admin` con la contraseña obtenida. Acepta el certificado local de desarrollo si el navegador lo solicita.
+
+Para demostrar GitOps, modifica `APP_MESSAGE` o `replicas` en `k8s/gitops/deployment.yml`, sube el cambio a GitHub y espera a que Argo CD muestre `Synced` y `Healthy`. La sincronización automática aplica el cambio y elimina recursos retirados gracias a `prune`; `selfHeal` revierte cambios manuales fuera de Git.
+
 ## Eliminar los recursos
 
 ```powershell

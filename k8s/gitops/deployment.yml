@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: helm-demo
+  namespace: gitops-demo
+  labels:
+    app: helm-demo
+    delivery: gitops
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: helm-demo
+  template:
+    metadata:
+      labels:
+        app: helm-demo
+        delivery: gitops
+    spec:
+      containers:
+        - name: helm-demo
+          image: helm-demo:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: APP_NAME
+              value: helm-demo-gitops
+            - name: APP_VERSION
+              value: "1.0.0"
+            - name: APP_ENVIRONMENT
+              value: GitOps-ArgoCD
+            - name: APP_MESSAGE
+              value: Aplicación sincronizada automáticamente por Argo CD
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10

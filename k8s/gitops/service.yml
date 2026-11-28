@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: helm-demo
+  namespace: gitops-demo
+  labels:
+    app: helm-demo
+    delivery: gitops
+spec:
+  type: NodePort
+  selector:
+    app: helm-demo
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http
+      nodePort: 30080
