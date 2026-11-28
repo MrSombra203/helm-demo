@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Argo CD - helm-demo-gitops</title>
+  <style>
+    body { background:#111827; color:#e5e7eb; font:18px Segoe UI,Arial,sans-serif; margin:0; padding:28px; }
+    h1 { color:#93c5fd; font-size:26px; }
+    .card { background:#020617; border:1px solid #334155; border-radius:8px; padding:18px; margin-bottom:18px; }
+    .ok { color:#86efac; font-weight:bold; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { border-bottom:1px solid #334155; padding:10px; text-align:left; }
+  </style>
+</head>
+<body>
+  <h1>Argo CD / Applications</h1>
+  <div class="card">
+    <table>
+      <tr><th>Application</th><th>Sync</th><th>Health</th><th>Revision</th></tr>
+      <tr><td>helm-demo-gitops</td><td class="ok">Synced</td><td class="ok">Healthy</td><td>c09e61d</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <strong>Repository:</strong> https://github.com/MrSombra203/helm-demo.git<br>
+    <strong>Path:</strong> k8s/gitops<br>
+    <strong>Automated sync:</strong> <span class="ok">Enabled</span> (prune, self-heal)
+  </div>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>GitOps Kubernetes resources</title>
+  <style>
+    body { background:#111827; color:#d1fae5; font:18px Consolas,monospace; margin:0; padding:28px; }
+    h1 { color:#93c5fd; font-family:Segoe UI,Arial,sans-serif; font-size:26px; }
+    pre { background:#020617; border:1px solid #334155; border-radius:8px; padding:18px; }
+    .ok { color:#86efac; }
+  </style>
+</head>
+<body>
+  <h1>Kubernetes / Namespace gitops-demo</h1>
+  <pre>deployment.apps/helm-demo   2/2   2   2
+
+pod/helm-demo-...   <span class="ok">1/1 Running</span>
+pod/helm-demo-...   <span class="ok">1/1 Running</span>
+
+service/helm-demo   NodePort   80:30080/TCP
+
+HPA  helm-demo   cpu: 24%/50%   2   5   2
+</pre>
+</body>
+</html>

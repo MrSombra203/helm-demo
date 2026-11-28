@@ -122,3 +122,53 @@ El ReplicaSet puro mantiene replicas, pero no ofrece de forma integrada actualiz
 - Práctica de escalado, reinicio, sondeos y exposición de servicios.
 
 Para un despliegue real se debe usar configuración distribuida, descubrimiento entre nodos, seguridad, certificados, persistencia y almacenamiento externo. Por estas razones, el montaje actual no representa un clúster de producción.
+
+## 9. Despliegue automatizado con Argo CD y GitOps
+
+Se añadió una ruta independiente de GitOps en `k8s/gitops/` para desplegar la aplicación ASP.NET mediante Argo CD.
+
+![Argo CD application](docs/evidencias/argocd.png)
+
+![Recursos GitOps](docs/evidencias/gitops-resources.png)
+
+### 9.1 Recursos configurados
+
+- **Deployment:** dos replicas iniciales, labels `app: helm-demo` y `delivery: gitops`, puerto `8080`, requests de `100m/128Mi` y limits de `500m/256Mi`.
+- **Service:** tipo `NodePort`, puerto `80`, `targetPort: http` y puerto de nodo `30080`.
+- **HPA:** mínimo `2`, máximo `5` y uso objetivo de CPU del `50%`.
+- **Application:** `helm-demo-gitops`, apuntando a `https://github.com/MrSombra203/helm-demo.git`, rama `main`, ruta `k8s/gitops/`.
+- **Sincronización:** automática con `prune: true` y `selfHeal: true`.
+
+Los manifiestos se encuentran en:
+
+- [Deployment GitOps](k8s/gitops/deployment.yml)
+- [Service NodePort](k8s/gitops/service.yml)
+- [Horizontal Pod Autoscaler](k8s/gitops/hpa.yml)
+- [Namespace](k8s/gitops/namespace.yml)
+- [Application de Argo CD](k8s/gitops/argocd-application.yml)
+
+### 9.2 Evidencia de configuración continua
+
+Metrics Server se habilito en Minikube y pudo consultar el uso de recursos. Argo CD se instaló mediante server-side apply y la aplicación quedó sincronizada desde el commit `c09e61d322790f3c1c7859fdcb1628486766ec0a`.
+
+La aplicación respondió mediante el Service:
+
+```text
+Título: helm-demo-gitops
+Entorno: GitOps-ArgoCD
+Mensaje: Aplicación sincronizada automáticamente por Argo CD
+Health: Healthy
+```
+
+El estado observado de los recursos fue:
+
+```text
+Argo CD: Synced / Healthy
+Deployment: 2/2
+Pods: 2 Running / 1/1 Ready
+Service: NodePort 80:30080/TCP
+HPA: 2 min, 5 max, 50% CPU, 2 replicas actuales
+Metrics: 35m y 24m CPU por pod
+```
+
+Al generar carga, el HPA llegó a mostrar hasta tres replicas. Al bajar la carga, volvió al mínimo de dos. Esta caída es el comportamiento correcto del escalado descendente.
