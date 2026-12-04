@@ -2,6 +2,13 @@
 
 Las figuras siguientes muestran momentos que deben capturarse directamente del entorno. No sustituyan estas indicaciones con imágenes reconstruidas o editadas.
 
+La carpeta `docs/capturas-argo-rollouts/` contiene las capturas reales disponibles actualmente:
+
+- [Capturas disponibles](docs/capturas-argo-rollouts/README-CAPTURAS.md)
+- [Canary v2](docs/capturas-argo-rollouts/14-canary-v2.png)
+- [Blue-Green activo v2](docs/capturas-argo-rollouts/16-bluegreen-active-v2.png)
+- [Blue-Green preview v2](docs/capturas-argo-rollouts/17-bluegreen-preview-v2.png)
+
 ## Figura 1 - Estructura final del proyecto
 
 - **Momento:** después de listar `helm/`, `k8s/` y `src/`.
