@@ -519,8 +519,11 @@ helm upgrade helm-demo-canary .\helm\helm-demo `
   --set-string image.tag=v2 `
   --set-string app.name='helm-demo v2' `
   --set-string app.version=v2 `
-  --set-string app.message='Nueva versión v2'
+  --set-string app.message='Nueva versión v2' `
+  --force-conflicts
 ```
+
+Con Helm 4 usa `--force-conflicts` en las actualizaciones de Rollouts después de operar con el plugin. El plugin puede adquirir la propiedad del campo `POD_NAME.valueFrom.fieldRef`; Helm 4 falla si intenta actualizar ese campo sin forzar la resolución del conflicto. Esta opción reasigna la propiedad del campo al manifiesto de Helm y no recrea los Pods.
 
 El primer paso debe quedar detenido en `20%` con un pod v2 y cuatro pods v1 aproximadamente:
 
@@ -555,7 +558,8 @@ helm upgrade helm-demo-canary .\helm\helm-demo `
   -n helm-demo -f .\helm\helm-demo\values-canary.yaml `
   --set-string image.tag=defective-v3 `
   --set-string app.name='helm-demo defective v3' `
-  --set-string app.version=defective-v3
+  --set-string app.version=defective-v3 `
+  --force-conflicts
 
 kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
 kubectl get pods -n helm-demo `
@@ -616,7 +620,7 @@ helm upgrade helm-demo-bluegreen .\helm\helm-demo `
   --force-conflicts
 ```
 
-`--force-conflicts` resuelve el conflicto de ownership que produce Helm 4 cuando Argo Rollouts modifica los selectores de los Services activo y preview. No elimina ni recrea los pods con `--force-replace`.
+`--force-conflicts` resuelve los conflictos de ownership que produce Helm 4 cuando el plugin de Argo Rollouts administra campos del Rollout o Argo Rollouts modifica los selectores de los Services activo y preview. No elimina ni recrea los pods como lo haría `--force-replace`.
 
 Verifica ambos servicios y promueve:
 
