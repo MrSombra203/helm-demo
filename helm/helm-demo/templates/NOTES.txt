@@ -1,10 +1,17 @@
 La aplicacion {{ .Values.app.name }} se ha desplegado.
 
 Para acceder desde tu equipo, ejecuta:
+  {{- if eq .Values.rollout.strategy "blueGreen" }}
+  kubectl port-forward service/{{ include "helm-demo.fullname" . }}-active 8080:{{ .Values.service.port }}
+  Servicio activo: http://localhost:8080
+  kubectl port-forward service/{{ include "helm-demo.fullname" . }}-preview 8081:{{ .Values.service.port }}
+  Servicio preview: http://localhost:8081
+  {{- else }}
   kubectl port-forward service/{{ include "helm-demo.fullname" . }} 8080:{{ .Values.service.port }}
 
 Despues abre http://localhost:8080
 La comprobacion de salud esta disponible en http://localhost:8080/health
+  {{- end }}
 
 {{- if .Values.ingress.enabled }}
 Ingress configurado para: http://{{ .Values.ingress.host }}

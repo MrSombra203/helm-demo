@@ -1,0 +1,22 @@
+rollout:
+  strategy: blueGreen
+  revisionHistoryLimit: 5
+  blueGreen:
+    previewReplicaCount: 2
+    scaleDownDelaySeconds: 30
+    autoPromotionEnabled: false
+
+replicaCount: 2
+
+image:
+  repository: helm-demo
+  stableTag: v1
+  newTag: v2
+  tag: v1
+  pullPolicy: IfNotPresent
+
+app:
+  name: helm-demo v1
+  environment: Blue-Green
+  version: v1
+  message: Versión estable v1

@@ -31,7 +31,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/*
-Labels used by the Deployment selector and its Pods.
+Labels used by the Rollout selector and its Pods.
 */}}
 {{- define "helm-demo.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "helm-demo.name" . }}

@@ -414,6 +414,235 @@ Abre `https://localhost:8081` y entra como `admin` con la contraseña obtenida. 
 
 Para demostrar GitOps, modifica `APP_MESSAGE` o `replicas` en `k8s/gitops/deployment.yml`, sube el cambio a GitHub y espera a que Argo CD muestre `Synced` y `Healthy`. La sincronización automática aplica el cambio y elimina recursos retirados gracias a `prune`; `selfHeal` revierte cambios manuales fuera de Git.
 
+## Argo Rollouts: Canary y Blue-Green
+
+El chart reemplaza el recurso `Deployment` por un `Rollout` de Argo Rollouts. La estrategia se selecciona desde `rollout.strategy`:
+
+- `canary`: cinco réplicas, pesos `20/40/60/80/100`, primera pausa manual y pausas posteriores configurables.
+- `blueGreen`: Service activo y preview, promoción manual y `scaleDownDelaySeconds` configurable.
+
+Archivos nuevos de valores:
+
+- `helm/helm-demo/values-canary.yaml`
+- `helm/helm-demo/values-bluegreen.yaml`
+
+### Instalar Argo Rollouts
+
+```powershell
+kubectl create namespace argo-rollouts
+curl.exe --fail --location --show-error `
+  https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml |
+  kubectl apply --server-side --force-conflicts -n argo-rollouts -f -
+
+kubectl wait -n argo-rollouts deployment/argo-rollouts `
+  --for=condition=Available --timeout=300s
+kubectl get crd rollouts.argoproj.io
+kubectl get pods -n argo-rollouts
+```
+
+Instala el plugin oficial para Windows:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null
+curl.exe --fail --location --show-error `
+  https://github.com/argoproj/argo-rollouts/releases/download/v1.10.2/kubectl-argo-rollouts-windows-amd64 `
+  --output "$HOME\.local\bin\kubectl-argo-rollouts.exe"
+
+$env:PATH="$HOME\.local\bin;$env:PATH"
+kubectl argo rollouts version
+```
+
+### Crear las imágenes v1 y v2
+
+Las imágenes locales deben cargarse en Minikube y deben tener tags verificables:
+
+```powershell
+docker tag helm-demo:1.0.0 helm-demo:v1
+docker tag helm-demo:2.0.0 helm-demo:v2
+minikube image load helm-demo:v1
+minikube image load helm-demo:v2
+minikube image ls | Select-String 'helm-demo:(v1|v2)'
+```
+
+La aplicación muestra `helm-demo v1` o `helm-demo v2` mediante `APP_NAME` y `APP_VERSION`.
+
+### Validación de Helm
+
+```powershell
+helm lint .\helm\helm-demo -f .\helm\helm-demo\values-canary.yaml
+helm lint .\helm\helm-demo -f .\helm\helm-demo\values-bluegreen.yaml
+
+helm template helm-demo-canary .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-canary.yaml
+
+helm template helm-demo-bluegreen .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-bluegreen.yaml
+```
+
+El render de Canary debe contener `kind: Rollout` y no `kind: Deployment`. El render de Blue-Green debe contener dos Services y el Rollout con `activeService`, `previewService` y `autoPromotionEnabled: false`.
+
+Sin gestión de tráfico externa, `setWeight` distribuye los pods de forma aproximada según el número total de réplicas. Este proyecto no contiene Istio ni NGINX Traffic Routing.
+
+### Demostración Canary
+
+Instala v1:
+
+```powershell
+kubectl create namespace helm-demo
+helm upgrade --install helm-demo-canary .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-canary.yaml `
+  --set-string image.tag=v1 `
+  --set-string app.name='helm-demo v1' `
+  --set-string app.version=v1 `
+  --set-string app.message='Versión estable v1' `
+  --wait --timeout=600s
+
+kubectl argo rollouts status helm-demo-canary -n helm-demo --timeout 180s
+kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
+kubectl get rollout,replicaset,pods,service -n helm-demo
+kubectl argo rollouts dashboard
+```
+
+Expón y verifica v1:
+
+```powershell
+kubectl port-forward service/helm-demo-canary -n helm-demo 8083:80
+curl.exe http://localhost:8083/
+curl.exe http://localhost:8083/health
+```
+
+Actualiza a v2:
+
+```powershell
+helm upgrade helm-demo-canary .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-canary.yaml `
+  --set-string image.tag=v2 `
+  --set-string app.name='helm-demo v2' `
+  --set-string app.version=v2 `
+  --set-string app.message='Nueva versión v2'
+```
+
+El primer paso debe quedar detenido en `20%` con un pod v2 y cuatro pods v1 aproximadamente:
+
+```powershell
+kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
+kubectl get pods -n helm-demo `
+  -l app.kubernetes.io/instance=helm-demo-canary `
+  -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image,READY:.status.containerStatuses[0].ready
+```
+
+Promueve manualmente cada etapa:
+
+```powershell
+kubectl argo rollouts promote helm-demo-canary -n helm-demo
+kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
+
+# Repite la promoción para 60%, 80% y 100%
+kubectl argo rollouts promote helm-demo-canary -n helm-demo
+kubectl argo rollouts promote helm-demo-canary -n helm-demo
+kubectl argo rollouts promote helm-demo-canary -n helm-demo
+kubectl argo rollouts status helm-demo-canary -n helm-demo --timeout 180s
+```
+
+Al terminar, v2 debe aparecer como imagen estable y las cinco réplicas deben estar listas.
+
+### Simulación de error y rollback Canary
+
+Inicia una etiqueta inexistente para simular una versión defectuosa:
+
+```powershell
+helm upgrade helm-demo-canary .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-canary.yaml `
+  --set-string image.tag=defective-v3 `
+  --set-string app.name='helm-demo defective v3' `
+  --set-string app.version=defective-v3
+
+kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
+kubectl get pods -n helm-demo `
+  -l app.kubernetes.io/instance=helm-demo-canary
+kubectl describe pod -n helm-demo -l app.kubernetes.io/instance=helm-demo-canary
+kubectl logs -n helm-demo -l app.kubernetes.io/instance=helm-demo-canary
+```
+
+El pod defectuoso debe aparecer como `ImagePullBackOff` o `ErrImagePull`. Para detenerlo:
+
+```powershell
+kubectl argo rollouts abort helm-demo-canary -n helm-demo
+kubectl argo rollouts undo helm-demo-canary -n helm-demo
+kubectl argo rollouts status helm-demo-canary -n helm-demo --timeout 180s
+kubectl argo rollouts get rollout helm-demo-canary -n helm-demo
+kubectl get replicasets,pods -n helm-demo `
+  -l app.kubernetes.io/instance=helm-demo-canary
+```
+
+El resultado estable debe volver a `helm-demo:v2`.
+
+- **Pausar:** detiene temporalmente la secuencia.
+- **Promover:** continúa al siguiente paso o completa una pausa.
+- **Abortar:** cancela la revisión activa.
+- **Undo/rollback:** restaura una revisión anterior y crea una nueva revisión de estado estable.
+
+### Demostración Blue-Green
+
+Instala v1 activo:
+
+```powershell
+helm upgrade --install helm-demo-bluegreen .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-bluegreen.yaml `
+  --set-string image.tag=v1 `
+  --set-string app.name='helm-demo v1' `
+  --set-string app.version=v1 `
+  --wait --timeout=600s
+```
+
+Expón activo y preview:
+
+```powershell
+kubectl port-forward service/helm-demo-bluegreen-active -n helm-demo 8084:80
+kubectl port-forward service/helm-demo-bluegreen-preview -n helm-demo 8085:80
+
+curl.exe http://localhost:8084/
+curl.exe http://localhost:8085/
+```
+
+Actualiza el preview a v2:
+
+```powershell
+helm upgrade helm-demo-bluegreen .\helm\helm-demo `
+  -n helm-demo -f .\helm\helm-demo\values-bluegreen.yaml `
+  --set-string image.tag=v2 `
+  --set-string app.name='helm-demo v2' `
+  --set-string app.version=v2 `
+  --force-conflicts
+```
+
+`--force-conflicts` resuelve el conflicto de ownership que produce Helm 4 cuando Argo Rollouts modifica los selectores de los Services activo y preview. No elimina ni recrea los pods con `--force-replace`.
+
+Verifica ambos servicios y promueve:
+
+```powershell
+kubectl argo rollouts get rollout helm-demo-bluegreen -n helm-demo
+kubectl get endpoints helm-demo-bluegreen-active helm-demo-bluegreen-preview -n helm-demo
+
+curl.exe http://localhost:8084/
+curl.exe http://localhost:8085/
+
+kubectl argo rollouts promote helm-demo-bluegreen -n helm-demo
+kubectl argo rollouts status helm-demo-bluegreen -n helm-demo --timeout 180s
+kubectl argo rollouts get rollout helm-demo-bluegreen -n helm-demo
+```
+
+Después de la promoción, activo y preview deben apuntar a v2. Las réplicas anteriores se reducen después de `scaleDownDelaySeconds: 30`.
+
+Si preview falla:
+
+```powershell
+kubectl argo rollouts abort helm-demo-bluegreen -n helm-demo
+kubectl argo rollouts get rollout helm-demo-bluegreen -n helm-demo
+```
+
+El aborto conserva v1 activo y elimina o escala el preview según el estado del Rollout.
+
 ## Eliminar los recursos
 
 ```powershell

@@ -1,15 +1,31 @@
-replicaCount: 2
+replicaCount: 5
 
 image:
   repository: helm-demo
-  tag: "1.0.0"
+  stableTag: v1
+  newTag: v2
+  tag: v1
   pullPolicy: IfNotPresent
 
 containerPort: 8080
 
+rollout:
+  strategy: canary
+  revisionHistoryLimit: 5
+  maxSurge: "20%"
+  maxUnavailable: 0
+  canary:
+    pauseSeconds: 60
+  blueGreen:
+    previewReplicaCount: 2
+    scaleDownDelaySeconds: 30
+    autoPromotionEnabled: false
+
 service:
   type: ClusterIP
   port: 80
+  activeNameSuffix: active
+  previewNameSuffix: preview
 
 ingress:
   enabled: false
@@ -20,7 +36,7 @@ ingress:
 app:
   name: helm-demo
   environment: Desarrollo
-  version: "1.0.0"
+  version: v1
   message: Aplicación desplegada correctamente con Helm
 
 extraEnv: []

@@ -19,7 +19,11 @@ spec:
             pathType: Prefix
             backend:
               service:
+                {{- if eq .Values.rollout.strategy "blueGreen" }}
+                name: {{ include "helm-demo.fullname" . }}-{{ .Values.service.activeNameSuffix }}
+                {{- else }}
                 name: {{ include "helm-demo.fullname" . }}
+                {{- end }}
                 port:
                   number: {{ .Values.service.port }}
 {{- end }}

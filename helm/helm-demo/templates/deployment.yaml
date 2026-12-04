@@ -1,11 +1,12 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   name: {{ include "helm-demo.fullname" . }}
   labels:
     {{- include "helm-demo.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ if eq .Values.rollout.strategy "blueGreen" }}{{ .Values.rollout.blueGreen.previewReplicaCount }}{{ else }}{{ .Values.replicaCount }}{{ end }}
+  revisionHistoryLimit: {{ .Values.rollout.revisionHistoryLimit }}
   selector:
     matchLabels:
       {{- include "helm-demo.selectorLabels" . | nindent 6 }}
@@ -47,3 +48,34 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+  {{- if eq .Values.rollout.strategy "blueGreen" }}
+  strategy:
+    blueGreen:
+      activeService: {{ include "helm-demo.fullname" . }}-{{ .Values.service.activeNameSuffix }}
+      previewService: {{ include "helm-demo.fullname" . }}-{{ .Values.service.previewNameSuffix }}
+      autoPromotionEnabled: {{ .Values.rollout.blueGreen.autoPromotionEnabled }}
+      previewReplicaCount: {{ .Values.rollout.blueGreen.previewReplicaCount }}
+      scaleDownDelaySeconds: {{ .Values.rollout.blueGreen.scaleDownDelaySeconds }}
+  {{- else if eq .Values.rollout.strategy "canary" }}
+  strategy:
+    canary:
+      maxSurge: {{ .Values.rollout.maxSurge }}
+      maxUnavailable: {{ .Values.rollout.maxUnavailable }}
+      steps:
+        - setWeight: 20
+        - pause: {}
+        - setWeight: 40
+        - pause:
+            duration: {{ .Values.rollout.canary.pauseSeconds }}s
+        - setWeight: 60
+        - pause:
+            duration: {{ .Values.rollout.canary.pauseSeconds }}s
+        - setWeight: 80
+        - pause:
+            duration: {{ .Values.rollout.canary.pauseSeconds }}s
+        - setWeight: 100
+        - pause:
+            duration: {{ .Values.rollout.canary.pauseSeconds }}s
+  {{- else }}
+  {{- fail "rollout.strategy debe ser canary o blueGreen" }}
+  {{- end }}

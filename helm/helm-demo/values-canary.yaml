@@ -1,0 +1,22 @@
+rollout:
+  strategy: canary
+  revisionHistoryLimit: 5
+  maxSurge: "20%"
+  maxUnavailable: 0
+  canary:
+    pauseSeconds: 60
+
+replicaCount: 5
+
+image:
+  repository: helm-demo
+  stableTag: v1
+  newTag: v2
+  tag: v1
+  pullPolicy: IfNotPresent
+
+app:
+  name: helm-demo v1
+  environment: Canary
+  version: v1
+  message: Versión estable v1
