@@ -6,3 +6,21 @@
 *.suo
 *.log
 .env
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Archivos de salida temporales del demo
+terraform/**/*.txt
+terraform/demo-sandbox/
